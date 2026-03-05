@@ -8,28 +8,25 @@ function stherb_price_rules($rates, $package) {
 
     foreach ($rates as $id => $rate) {
 
-        $label  = strtolower($rate->label);
-        $method = strtolower($rate->method_id);
-
         // Standard Shipping
-        if (strpos($label, 'standard') !== false) {
+        if (stherb_rate_is_standard($rate, $package)) {
             if ($subtotal >= 100) {
                 $rate->cost  = 0;
-                $rate->label = "Standard Shipping – FREE";
+                $rate->label = stherb_format_shipping_label('standard', true);
             } else {
                 $rate->cost  = 10;
-                $rate->label = "Standard Shipping";
+                $rate->label = stherb_format_shipping_label('standard');
             }
         }
 
-        // DHL Express
-        if (strpos($label, 'dhl') !== false ||
-            strpos($label, 'express') !== false ||
-            strpos($method, 'dhl') !== false) {
+        // Express Shipping (dynamic from WooCommerce configured methods)
+        if (stherb_rate_is_express($rate, $package)) {
 
             if ($subtotal >= 200) {
                 $rate->cost  = 0;
-                $rate->label = "DHL Express – FREE";
+                $rate->label = stherb_format_shipping_label('express', true);
+            } else {
+                $rate->label = stherb_format_shipping_label('express');
             }
         }
     }
