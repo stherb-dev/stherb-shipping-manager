@@ -2,44 +2,58 @@
 if (!defined('ABSPATH')) exit;
 
 /* ============================================================
- * 1) Auto-select Express when subtotal >= 200
+ * 1) Auto-select shipping method based on address and subtotal
+ *    Uses woocommerce_shipping_chosen_method filter (runs during
+ *    rate calculation, not rendering) — safe, no infinite loops.
+ *
+ *    Rules:
+ *    - No address        → Standard
+ *    - Subtotal > 200    → Express
+ *    - Subtotal <= 200   → Standard
  * ============================================================ */
-add_action('woocommerce_after_shipping_rate', 'stherb_auto_dhl', 10, 2);
-function stherb_auto_dhl($rate, $i) {
+add_filter('woocommerce_shipping_chosen_method', 'stherb_auto_select_shipping_method', 10, 3);
+function stherb_auto_select_shipping_method($default, $rates, $chosen_method) {
 
-    $subtotal = WC()->cart->get_subtotal();
-    if ($subtotal < 200) return;
-
-    if (stherb_rate_is_express($rate)) {
-        $chosen = WC()->session->get('chosen_shipping_methods', []);
-        $chosen[0] = $rate->id;
-        WC()->session->set('chosen_shipping_methods', $chosen);
-        WC()->cart->calculate_totals();
+    if (empty($rates) || !function_exists('WC') || !WC() || !WC()->cart) {
+        return $default;
     }
+
+    $subtotal       = WC()->cart->get_subtotal();
+    $address_missing = stherb_is_shipping_address_missing();
+
+    // No address: default to Standard
+    if ($address_missing) {
+        foreach ($rates as $rate_id => $rate) {
+            if (stherb_rate_is_standard($rate)) {
+                return $rate_id;
+            }
+        }
+        return $default;
+    }
+
+    // Subtotal > 200: auto-select Express
+    if ($subtotal > 200) {
+        foreach ($rates as $rate_id => $rate) {
+            if (stherb_rate_is_express($rate)) {
+                return $rate_id;
+            }
+        }
+    }
+
+    // Subtotal <= 200: default to Standard
+    foreach ($rates as $rate_id => $rate) {
+        if (stherb_rate_is_standard($rate)) {
+            return $rate_id;
+        }
+    }
+
+    return $default;
 }
 
 /* ============================================================
- * 2) Auto-select Standard Shipping when subtotal 100–199
+ * 2) Add ETA to shipping label (Standard and Express)
  * ============================================================ */
-add_action('woocommerce_after_shipping_rate', 'stherb_auto_standard', 20, 2);
-function stherb_auto_standard($rate, $i) {
 
-    $subtotal = WC()->cart->get_subtotal();
-    if ($subtotal < 100 || $subtotal >= 200) return;
-
-    if (stherb_rate_is_standard($rate)) {
-        $chosen = WC()->session->get('chosen_shipping_methods', []);
-        $chosen[0] = $rate->id;
-        WC()->session->set('chosen_shipping_methods', $chosen);
-        WC()->cart->calculate_totals();
-    }
-}
-
-
-
-/* ============================================================
- * 3) Add ETA to Standard Shipping (Correct Method)
- * ============================================================ */
 /**
  * การเติม ETA ต้องทำตอนเรนเดอร์ label เท่านั้น
  * ไม่สามารถทำใน woocommerce_package_rates ได้
@@ -62,7 +76,7 @@ function stherb_add_eta_to_standard_label($label, $method) {
 
     // Only add ETA for Standard/Express shipping types.
     $is_standard = stherb_rate_is_standard($method, $package);
-    $is_express = stherb_rate_is_express($method, $package);
+    $is_express  = stherb_rate_is_express($method, $package);
     if (!$is_standard && !$is_express) {
         return $label;
     }
@@ -93,7 +107,7 @@ function stherb_add_eta_to_standard_label($label, $method) {
     }
 
     // เพิ่มบรรทัด ETA ใต้ label
-    $label .= '<br><small class="stherb-eta" style="color:#666;">' . esc_html($eta_text) . '</small>';
+    $label .= '<br><small class="stherb-eta">' . esc_html($eta_text) . '</small>';
 
     return $label;
 }

@@ -18,6 +18,11 @@ function stherb_is_restricted_country($country) {
 }
 
 function stherb_rate_is_standard($rate, $package = []) {
+    // Always match our own custom Standard Shipping method
+    if (stherb_get_rate_method_id($rate) === 'stherb_standard') {
+        return true;
+    }
+
     $instance_title = stherb_get_rate_instance_title($rate, $package);
     $label = stherb_get_rate_label_text($rate);
 
@@ -67,6 +72,24 @@ function stherb_get_customer_destination_package() {
             'city'     => (string) WC()->customer->get_shipping_city(),
         ],
     ];
+}
+
+function stherb_is_shipping_address_missing() {
+    if (!function_exists('WC') || !WC() || !WC()->customer) {
+        return true;
+    }
+
+    $customer = WC()->customer;
+    if (is_callable([$customer, 'has_full_shipping_address'])) {
+        return !$customer->has_full_shipping_address();
+    }
+
+    $country = trim((string) $customer->get_shipping_country());
+    $address_1 = trim((string) $customer->get_shipping_address_1());
+    $city = trim((string) $customer->get_shipping_city());
+    $postcode = trim((string) $customer->get_shipping_postcode());
+
+    return ($country === '' || ($address_1 === '' && $city === '' && $postcode === ''));
 }
 
 function stherb_get_express_eta_text($standard_eta_text) {

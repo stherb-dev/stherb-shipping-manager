@@ -2,6 +2,9 @@
 if (!defined('ABSPATH')) exit;
 
 function stherb_get_zone($country) {
+    $country = strtoupper(trim((string) $country));
+    if ($country === '') return null;
+
 
     // =====================
     // Zone 1 — Asia & Oceania
